@@ -254,4 +254,5 @@ public class Main{
 
         rentalSystem.menu();
     }
+
 }
