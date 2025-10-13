@@ -20,7 +20,7 @@ It allows users to rent and return cars, manage customer details, and calculate 
 -Composition (Car, Customer, Rental)
 -List and ArrayList for data storage
 -Conditional and loop-based program flow
--User input handling with Scanner
+-User input handling with Scanner 
 
 🛠️ Tech Stack
 
