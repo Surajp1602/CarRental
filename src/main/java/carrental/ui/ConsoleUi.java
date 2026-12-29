@@ -13,6 +13,7 @@ import java.io.PrintStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
+import java.util.Locale;
 import java.util.Scanner;
 import java.util.function.Function;
 
@@ -42,13 +43,23 @@ public class ConsoleUi {
                 out.println("===== Car Rental System =====");
                 out.println("1. Rent a car");
                 out.println("2. Return a car");
-                out.println("3. Exit");
+                out.println("3. Search available cars");
+                out.println("4. List all cars");
+                out.println("5. Add a car");
+                out.println("6. Remove a car");
+                out.println("7. Rental history");
+                out.println("8. Exit");
                 String choice = ask("Enter your choice: ");
                 try {
                     switch (choice) {
                         case "1" -> rentCar();
                         case "2" -> returnCar();
-                        case "3" -> running = false;
+                        case "3" -> searchCars();
+                        case "4" -> listCars();
+                        case "5" -> addCar();
+                        case "6" -> removeCar();
+                        case "7" -> showHistory();
+                        case "8" -> running = false;
                         default -> out.println("Invalid choice. Please enter a number from the menu.");
                     }
                 } catch (RentalException e) {
@@ -70,7 +81,7 @@ public class ConsoleUi {
         String name = askUntilValid("Enter your name: ", Validation::name);
         String phone = askUntilValid("Enter your phone number: ", Validation::phone);
         out.println("Available cars:");
-        available.forEach(this::printCar);
+        available.forEach(car -> out.println(describe(car)));
         String carId = askUntilValid("Enter the car ID you want to rent: ", Validation::carId);
         int days = askUntilValid("Enter the number of days: ", text -> Validation.days(parseInt(text)));
 
@@ -92,10 +103,71 @@ public class ConsoleUi {
     private void returnCar() {
         Rental rental = rentalService.returnCar(ask("Enter the car ID you want to return: "));
         out.println("Car returned successfully by " + rental.customer().name() + ".");
+        if (rental.lateFee().signum() > 0) {
+            out.println("It was due on " + rental.dueDate() + ". Late fee: " + money(rental.lateFee()));
+        }
     }
 
-    private void printCar(Car car) {
-        out.println(car.id() + " - " + car.brand() + " " + car.model() + " - " + money(car.dailyRate()) + " per day");
+    private void searchCars() {
+        String type = ask("Search by (B)rand or maximum (P)rice: ").toUpperCase(Locale.ROOT);
+        List<Car> found;
+        switch (type) {
+            case "B" -> found = carService.searchAvailableByBrand(askUntilValid("Brand: ", Validation::brand));
+            case "P" -> found = carService.searchAvailableByMaxPrice(askForPrice("Maximum daily price: "));
+            default -> throw new InvalidInputException("Please enter B or P.");
+        }
+        if (found.isEmpty()) {
+            out.println("No available cars match.");
+        }
+        found.forEach(car -> out.println(describe(car)));
+    }
+
+    private void listCars() {
+        List<Car> cars = carService.allCars();
+        List<Car> available = carService.availableCars();
+        if (cars.isEmpty()) {
+            out.println("There are no cars.");
+        }
+        for (Car car : cars) {
+            out.println(describe(car) + (available.contains(car) ? "" : " (rented)"));
+        }
+    }
+
+    private void addCar() {
+        String id = askUntilValid("Car ID: ", Validation::carId);
+        String brand = askUntilValid("Brand: ", Validation::brand);
+        String model = askUntilValid("Model: ", Validation::model);
+        BigDecimal price = askForPrice("Daily price: ");
+        out.println("Added " + describe(carService.addCar(id, brand, model, price)));
+    }
+
+    private void removeCar() {
+        Car car = carService.removeCar(ask("Enter the car ID you want to remove: "));
+        out.println("Removed " + describe(car));
+    }
+
+    private void showHistory() {
+        List<Rental> history = rentalService.history();
+        if (history.isEmpty()) {
+            out.println("There are no rentals yet.");
+        }
+        for (Rental rental : history) {
+            String status = rental.isActive()
+                    ? "not returned"
+                    : "returned " + rental.returnedOn() + ", late fee " + money(rental.lateFee());
+            out.println("#" + rental.id() + " " + rental.car().id() + " " + rental.car().brand() + " "
+                    + rental.car().model() + " - " + rental.customer().name() + " (" + rental.customer().code() + ") - "
+                    + rental.startDate() + " to " + rental.dueDate() + " - " + money(rental.basePrice())
+                    + " - " + status);
+        }
+    }
+
+    private static String describe(Car car) {
+        return car.id() + " - " + car.brand() + " " + car.model() + " - " + money(car.dailyRate()) + " per day";
+    }
+
+    private BigDecimal askForPrice(String prompt) {
+        return askUntilValid(prompt, text -> Validation.dailyPrice(parseDecimal(text)));
     }
 
     private String ask(String prompt) {
@@ -122,6 +194,14 @@ public class ConsoleUi {
             return Integer.parseInt(text);
         } catch (NumberFormatException e) {
             throw new InvalidInputException("Please enter a whole number.");
+        }
+    }
+
+    private static BigDecimal parseDecimal(String text) {
+        try {
+            return new BigDecimal(text);
+        } catch (NumberFormatException e) {
+            throw new InvalidInputException("Please enter a number, for example 49.99.");
         }
     }
 

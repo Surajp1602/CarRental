@@ -8,11 +8,17 @@ import carrental.repository.CustomerRepository;
 import carrental.repository.RentalRepository;
 import carrental.repository.TransactionRunner;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
 
 /** The rules for renting and returning cars. */
 public class RentalService {
+    /** Each late day costs this many times the daily rate. */
+    private static final BigDecimal LATE_FEE_MULTIPLIER = new BigDecimal("1.5");
+
     private final CarRepository cars;
     private final CustomerRepository customers;
     private final RentalRepository rentals;
@@ -51,15 +57,28 @@ public class RentalService {
         });
     }
 
+    /** Ends the car's rental, charging a late fee if today is after the due date. Early returns get no refund. */
     public Rental returnCar(String carId) {
         return transactions.inTransaction(() -> {
             Car car = findCar(carId);
             Rental rental = rentals.findActiveByCarId(car.id())
                     .orElseThrow(() -> new CarNotRentedException("Car " + car.id() + " is not rented."));
-            Rental returned = rental.returned(LocalDate.now(clock));
+            LocalDate today = LocalDate.now(clock);
+            Rental returned = rental.returned(today, lateFee(rental, today));
             rentals.update(returned);
             return returned;
         });
+    }
+
+    /** Every rental, active and returned, oldest first. */
+    public List<Rental> history() {
+        return rentals.findAll();
+    }
+
+    private static BigDecimal lateFee(Rental rental, LocalDate returnedOn) {
+        long daysLate = Math.max(0, ChronoUnit.DAYS.between(rental.dueDate(), returnedOn));
+        return rental.dailyRate().multiply(LATE_FEE_MULTIPLIER).multiply(BigDecimal.valueOf(daysLate))
+                .setScale(2, RoundingMode.HALF_UP);
     }
 
     private Car findCar(String carId) {

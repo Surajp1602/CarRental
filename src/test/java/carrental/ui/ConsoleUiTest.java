@@ -23,7 +23,7 @@ class ConsoleUiTest {
 
     @Test
     void rentAndReturnACar() {
-        String output = run("1", "Asha", "5550001111", "c001", "2", "Y", "2", "c001", "3");
+        String output = run("1", "Asha", "5550001111", "c001", "2", "Y", "2", "c001", "8");
         assertTrue(output.contains("Total price: $120.00"), output);
         assertTrue(output.contains("Car rented successfully to Asha (customer ID CUS1)."), output);
         assertTrue(output.contains("Car returned successfully by Asha."), output);
@@ -31,7 +31,7 @@ class ConsoleUiTest {
 
     @Test
     void invalidAnswersAreAskedForAgain() {
-        String output = run("abc", "1", "   ", "Asha", "12", "5550001111", "C001", "two", "-5", "0", "2", "Y", "3");
+        String output = run("abc", "1", "   ", "Asha", "12", "5550001111", "C001", "two", "-5", "0", "2", "Y", "8");
         assertTrue(output.contains("Invalid choice."), output);
         assertTrue(output.contains("Name cannot be blank."), output);
         assertTrue(output.contains("Enter a phone number"), output);
@@ -51,7 +51,7 @@ class ConsoleUiTest {
         String output = run(
                 "1", "Ben", "5550002222", "NOPE", "2",
                 "1", "Ben", "5550002222", "C001", "2", "N",
-                "1", "Asha", "5550001111", "C001", "2", "Y", "3");
+                "1", "Asha", "5550001111", "C001", "2", "Y", "8");
         assertTrue(output.contains("There is no car with ID NOPE."), output);
         assertTrue(output.contains("Rental canceled."), output);
         assertTrue(output.contains("Asha (customer ID CUS1)"), output);
@@ -59,9 +59,32 @@ class ConsoleUiTest {
 
     @Test
     void failedReturnShowsAnErrorAndNoSuccessMessage() {
-        String output = run("2", "C001", "3");
+        String output = run("2", "C001", "8");
         assertTrue(output.contains("Car C001 is not rented."), output);
         assertFalse(output.contains("successfully"), output);
+    }
+
+    @Test
+    void addSearchListAndRemoveCars() {
+        String output = run(
+                "5", "v1", "Volvo", "EX30", "cheap", "0", "45.5",
+                "3", "b", "vol",
+                "3", "P", "50",
+                "3", "x",
+                "1", "Asha", "5550001111", "C001", "2", "Y",
+                "4",
+                "6", "c001",
+                "6", "v1",
+                "7", "8");
+        assertTrue(output.contains("Please enter a number, for example 49.99."), output);
+        assertTrue(output.contains("Daily price must be more than 0"), output);
+        assertTrue(output.contains("Added V1 - Volvo EX30 - $45.50 per day"), output);
+        assertTrue(output.contains("Please enter B or P."), output);
+        assertTrue(output.contains("C001 - Toyota Camry - $60.00 per day (rented)"), output);
+        assertTrue(output.contains("Car C001 is rented and cannot be removed."), output);
+        assertTrue(output.contains("Removed V1"), output);
+        assertTrue(output.contains("#1 C001 Toyota Camry - Asha (CUS1)"), output);
+        assertTrue(output.contains("$120.00 - not returned"), output);
     }
 
     private static int count(String text, String part) {
@@ -79,7 +102,7 @@ class ConsoleUiTest {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         new ConsoleUi(new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8)),
                 new PrintStream(output, true, StandardCharsets.UTF_8),
-                new CarService(cars, rentals), rentalService).run();
+                new CarService(cars, rentals, new NoOpTransactionRunner()), rentalService).run();
         return output.toString(StandardCharsets.UTF_8);
     }
 }

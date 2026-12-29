@@ -15,7 +15,8 @@ public class Database implements TransactionRunner, AutoCloseable {
             id               TEXT PRIMARY KEY,
             brand            TEXT NOT NULL,
             model            TEXT NOT NULL,
-            daily_rate_cents INTEGER NOT NULL CHECK (daily_rate_cents > 0)
+            daily_rate_cents INTEGER NOT NULL CHECK (daily_rate_cents > 0),
+            removed          INTEGER NOT NULL DEFAULT 0
         )""",
         """
         CREATE TABLE customers (
@@ -31,7 +32,8 @@ public class Database implements TransactionRunner, AutoCloseable {
             daily_rate_cents INTEGER NOT NULL CHECK (daily_rate_cents > 0),
             start_date       TEXT NOT NULL,
             due_date         TEXT NOT NULL,
-            returned_on      TEXT
+            returned_on      TEXT,
+            late_fee_cents   INTEGER
         )""",
         // Only unreturned rentals are in this index, so a car can have many past rentals but one active one.
         "CREATE UNIQUE INDEX one_active_rental_per_car ON rentals (car_id) WHERE returned_on IS NULL",

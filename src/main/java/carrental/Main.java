@@ -20,7 +20,7 @@ public class Main {
             CarRepository cars = new JdbcCarRepository(database.connection());
             RentalRepository rentals = new JdbcRentalRepository(database.connection());
 
-            CarService carService = new CarService(cars, rentals);
+            CarService carService = new CarService(cars, rentals, database);
             RentalService rentalService = new RentalService(cars, new JdbcCustomerRepository(database.connection()),
                     rentals, database, Clock.systemDefaultZone());
             new ConsoleUi(System.in, System.out, carService, rentalService).run();

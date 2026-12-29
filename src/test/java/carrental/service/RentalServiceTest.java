@@ -15,9 +15,11 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class RentalServiceTest {
@@ -104,6 +106,28 @@ class RentalServiceTest {
     void returningACarThatIsNotRentedFails() {
         assertThrows(CarNotRentedException.class, () -> service.returnCar("C001"));
         assertThrows(CarNotFoundException.class, () -> service.returnCar("NOPE"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, 0.00", "3, 0.00", "4, 90.00", "5, 180.00"})
+    void lateFeeIsOneAndAHalfTimesTheDailyRatePerLateDay(int daysUntilReturn, BigDecimal expectedFee) {
+        service.rent("Asha", PHONE, "C001", 3);
+        assertEquals(expectedFee, serviceOn(TODAY.plusDays(daysUntilReturn)).returnCar("C001").lateFee());
+    }
+
+    @Test
+    void lateFeeIsRoundedToWholeCents() {
+        cars.add(new Car("C009", "Kia", "Rio", new BigDecimal("33.33")));
+        service.rent("Asha", PHONE, "C009", 1);
+        assertEquals(new BigDecimal("50.00"), serviceOn(TODAY.plusDays(2)).returnCar("C009").lateFee()); // 49.995
+    }
+
+    @Test
+    void historyKeepsReturnedRentals() {
+        service.rent("Asha", PHONE, "C001", 1);
+        Rental returned = service.returnCar("C001");
+        Rental active = service.rent("Asha", PHONE, "C001", 1);
+        assertEquals(List.of(returned, active), service.history());
     }
 
     private RentalService serviceOn(LocalDate date) {

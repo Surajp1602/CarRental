@@ -13,7 +13,7 @@ public class InMemoryRentalRepository implements RentalRepository {
 
     @Override
     public Rental add(Car car, Customer customer, LocalDate startDate, LocalDate dueDate) {
-        Rental rental = new Rental(rentals.size() + 1, car, customer, car.dailyRate(), startDate, dueDate, null);
+        Rental rental = new Rental(rentals.size() + 1, car, customer, car.dailyRate(), startDate, dueDate, null, null);
         rentals.add(rental);
         return rental;
     }
@@ -21,6 +21,11 @@ public class InMemoryRentalRepository implements RentalRepository {
     @Override
     public void update(Rental rental) {
         rentals.replaceAll(existing -> existing.id() == rental.id() ? rental : existing);
+    }
+
+    @Override
+    public List<Rental> findAll() {
+        return List.copyOf(rentals);
     }
 
     @Override

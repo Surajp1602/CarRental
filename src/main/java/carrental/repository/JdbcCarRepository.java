@@ -31,8 +31,18 @@ public class JdbcCarRepository implements CarRepository {
     }
 
     @Override
+    public void markRemoved(String id) {
+        try (PreparedStatement statement = connection.prepareStatement("UPDATE cars SET removed = 1 WHERE id = ?")) {
+            statement.setString(1, id);
+            statement.executeUpdate();
+        } catch (SQLException e) {
+            throw new DataAccessException(e);
+        }
+    }
+
+    @Override
     public List<Car> findAll() {
-        String sql = "SELECT id, brand, model, daily_rate_cents FROM cars ORDER BY id";
+        String sql = "SELECT id, brand, model, daily_rate_cents FROM cars WHERE removed = 0 ORDER BY id";
         try (PreparedStatement statement = connection.prepareStatement(sql);
              ResultSet rows = statement.executeQuery()) {
             List<Car> cars = new ArrayList<>();
@@ -47,11 +57,23 @@ public class JdbcCarRepository implements CarRepository {
 
     @Override
     public Optional<Car> findById(String id) {
-        String sql = "SELECT id, brand, model, daily_rate_cents FROM cars WHERE id = ?";
+        String sql = "SELECT id, brand, model, daily_rate_cents FROM cars WHERE id = ? AND removed = 0";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setString(1, id);
             try (ResultSet rows = statement.executeQuery()) {
                 return rows.next() ? Optional.of(toCar(rows)) : Optional.empty();
+            }
+        } catch (SQLException e) {
+            throw new DataAccessException(e);
+        }
+    }
+
+    @Override
+    public boolean wasIdUsed(String id) {
+        try (PreparedStatement statement = connection.prepareStatement("SELECT 1 FROM cars WHERE id = ?")) {
+            statement.setString(1, id);
+            try (ResultSet rows = statement.executeQuery()) {
+                return rows.next();
             }
         } catch (SQLException e) {
             throw new DataAccessException(e);

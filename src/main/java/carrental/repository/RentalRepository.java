@@ -14,6 +14,9 @@ public interface RentalRepository {
     /** Saves the return details of an existing rental. */
     void update(Rental rental);
 
+    /** Every rental, active and returned, oldest first. */
+    List<Rental> findAll();
+
     List<Rental> findActive();
 
     Optional<Rental> findActiveByCarId(String carId);

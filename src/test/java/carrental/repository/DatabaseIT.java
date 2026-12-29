@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import carrental.model.Car;
 import carrental.model.Customer;
 import carrental.model.Rental;
+import carrental.service.CarService;
 import carrental.service.CarUnavailableException;
 import carrental.service.RentalService;
 import java.math.BigDecimal;
@@ -70,7 +71,7 @@ class DatabaseIT {
         Rental returned = service(database).returnCar("C001");
         reopen();
         assertTrue(rentals(database).findActive().isEmpty());
-        assertEquals(rental.id(), returned.id());
+        assertEquals(List.of(returned), rentals(database).findAll());
     }
 
     @Test
@@ -85,8 +86,28 @@ class DatabaseIT {
                 () -> rentals.add(car, customer, TODAY, TODAY.plusDays(1)));
         assertTrue(e.getMessage().contains("UNIQUE"), e.getMessage());
 
-        rentals.update(first.returned(TODAY));
+        rentals.update(first.returned(TODAY, new BigDecimal("0.00")));
         rentals.add(car, customer, TODAY, TODAY.plusDays(1));
+    }
+
+    @Test
+    void lateFeeIsStored() {
+        Rental rental = service(database).rent("Asha", "5550001111", "C001", 1);
+        rentals(database).update(rental.returned(rental.dueDate().plusDays(1), new BigDecimal("90.00")));
+        reopen();
+        assertEquals(new BigDecimal("90.00"), rentals(database).findAll().get(0).lateFee());
+    }
+
+    @Test
+    void removedCarIsHiddenButItsHistoryRemains() {
+        service(database).rent("Asha", "5550001111", "C001", 1);
+        Rental returned = service(database).returnCar("C001");
+        new CarService(cars(database), rentals(database), database).removeCar("C001");
+        reopen();
+        assertTrue(cars(database).findById("C001").isEmpty());
+        assertEquals(2, cars(database).findAll().size());
+        assertTrue(cars(database).wasIdUsed("C001"));
+        assertEquals(List.of(returned), rentals(database).findAll());
     }
 
     @Test

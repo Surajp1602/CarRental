@@ -1,5 +1,6 @@
 package carrental.service;
 
+import java.math.BigDecimal;
 import java.util.Locale;
 
 /** Input rules, kept in one place: the services enforce them and the UI uses them to ask again. */
@@ -7,14 +8,31 @@ public final class Validation {
     /** A sanity limit that catches typing mistakes such as 3000 instead of 30. */
     public static final int MAX_RENTAL_DAYS = 365;
 
+    public static final BigDecimal MAX_DAILY_PRICE = new BigDecimal("100000.00");
+
     private Validation() {
     }
 
     public static String name(String name) {
-        if (name == null || name.isBlank()) {
-            throw new InvalidInputException("Name cannot be blank.");
+        return notBlank("Name", name);
+    }
+
+    public static String brand(String brand) {
+        return notBlank("Brand", brand);
+    }
+
+    public static String model(String model) {
+        return notBlank("Model", model);
+    }
+
+    public static BigDecimal dailyPrice(BigDecimal price) {
+        if (price == null || price.signum() <= 0 || price.compareTo(MAX_DAILY_PRICE) > 0) {
+            throw new InvalidInputException("Daily price must be more than 0 and at most " + MAX_DAILY_PRICE + ".");
         }
-        return name.trim();
+        if (price.stripTrailingZeros().scale() > 2) {
+            throw new InvalidInputException("Daily price can have at most 2 decimal places.");
+        }
+        return price.setScale(2);
     }
 
     /** Removes spaces, dashes and brackets, so one number always looks the same. */
@@ -35,9 +53,13 @@ public final class Validation {
 
     /** Car IDs are stored in upper case, which makes lookups ignore case. */
     public static String carId(String carId) {
-        if (carId == null || carId.isBlank()) {
-            throw new InvalidInputException("Car ID cannot be blank.");
+        return notBlank("Car ID", carId).toUpperCase(Locale.ROOT);
+    }
+
+    private static String notBlank(String field, String value) {
+        if (value == null || value.isBlank()) {
+            throw new InvalidInputException(field + " cannot be blank.");
         }
-        return carId.trim().toUpperCase(Locale.ROOT);
+        return value.trim();
     }
 }
