@@ -11,11 +11,10 @@ import java.sql.Statement;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 
 public class JdbcRentalRepository implements RentalRepository {
     private static final String SELECT = """
-            SELECT r.id, r.daily_rate_cents, r.start_date, r.due_date, r.returned_on, r.late_fee_cents,
+            SELECT r.id, r.daily_rate_cents, r.start_date, r.due_date, r.returned_on, r.late_fee_cents, r.cancelled_on,
                    c.id AS car_id, c.brand, c.model, c.daily_rate_cents AS car_rate_cents,
                    u.id AS customer_id, u.name, u.phone
             FROM rentals r
@@ -43,7 +42,7 @@ public class JdbcRentalRepository implements RentalRepository {
             statement.executeUpdate();
             try (ResultSet keys = statement.getGeneratedKeys()) {
                 keys.next();
-                return new Rental(keys.getLong(1), car, customer, car.dailyRate(), startDate, dueDate, null, null);
+                return new Rental(keys.getLong(1), car, customer, car.dailyRate(), startDate, dueDate, null, null, null);
             }
         } catch (SQLException e) {
             throw new DataAccessException(e);
@@ -52,11 +51,12 @@ public class JdbcRentalRepository implements RentalRepository {
 
     @Override
     public void update(Rental rental) {
-        String sql = "UPDATE rentals SET returned_on = ?, late_fee_cents = ? WHERE id = ?";
+        String sql = "UPDATE rentals SET returned_on = ?, late_fee_cents = ?, cancelled_on = ? WHERE id = ?";
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            statement.setString(1, rental.returnedOn().toString());
-            statement.setLong(2, Money.toCents(rental.lateFee()));
-            statement.setLong(3, rental.id());
+            statement.setString(1, toText(rental.returnedOn()));
+            statement.setObject(2, rental.lateFee() == null ? null : Money.toCents(rental.lateFee()));
+            statement.setString(3, toText(rental.cancelledOn()));
+            statement.setLong(4, rental.id());
             statement.executeUpdate();
         } catch (SQLException e) {
             throw new DataAccessException(e);
@@ -73,9 +73,9 @@ public class JdbcRentalRepository implements RentalRepository {
     }
 
     @Override
-    public List<Rental> findActive() {
+    public List<Rental> findOpen() {
         try (PreparedStatement statement =
-                     connection.prepareStatement(SELECT + "WHERE r.returned_on IS NULL ORDER BY r.id")) {
+                     connection.prepareStatement(SELECT + "WHERE r.returned_on IS NULL AND r.cancelled_on IS NULL ORDER BY r.id")) {
             return readAll(statement);
         } catch (SQLException e) {
             throw new DataAccessException(e);
@@ -83,11 +83,11 @@ public class JdbcRentalRepository implements RentalRepository {
     }
 
     @Override
-    public Optional<Rental> findActiveByCarId(String carId) {
+    public List<Rental> findOpenByCarId(String carId) {
         try (PreparedStatement statement =
-                     connection.prepareStatement(SELECT + "WHERE r.returned_on IS NULL AND r.car_id = ?")) {
+                     connection.prepareStatement(SELECT + "WHERE r.returned_on IS NULL AND r.cancelled_on IS NULL AND r.car_id = ? ORDER BY r.start_date")) {
             statement.setString(1, carId);
-            return readAll(statement).stream().findFirst();
+            return readAll(statement);
         } catch (SQLException e) {
             throw new DataAccessException(e);
         }
@@ -107,10 +107,19 @@ public class JdbcRentalRepository implements RentalRepository {
         Car car = new Car(row.getString("car_id"), row.getString("brand"), row.getString("model"),
                 Money.fromCents(row.getLong("car_rate_cents")));
         Customer customer = new Customer(row.getLong("customer_id"), row.getString("name"), row.getString("phone"));
-        String returnedOn = row.getString("returned_on");
+        LocalDate returnedOn = toDate(row.getString("returned_on"));
         return new Rental(row.getLong("id"), car, customer, Money.fromCents(row.getLong("daily_rate_cents")),
                 LocalDate.parse(row.getString("start_date")), LocalDate.parse(row.getString("due_date")),
-                returnedOn == null ? null : LocalDate.parse(returnedOn),
-                returnedOn == null ? null : Money.fromCents(row.getLong("late_fee_cents")));
+                returnedOn,
+                returnedOn == null ? null : Money.fromCents(row.getLong("late_fee_cents")),
+                toDate(row.getString("cancelled_on")));
+    }
+
+    private static String toText(LocalDate date) {
+        return date == null ? null : date.toString();
+    }
+
+    private static LocalDate toDate(String text) {
+        return text == null ? null : LocalDate.parse(text);
     }
 }

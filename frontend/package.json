@@ -1,0 +1,35 @@
+{
+  "name": "overhill-frontend",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Overhill: the web front end of the car rental project",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173",
+    "scout": "node tools/scout.mjs",
+    "reference": "node tools/reference.mjs",
+    "dna": "node tools/dna.mjs",
+    "jury": "vite build && node tools/jury/capture.mjs",
+    "jury:quick": "vite build && node tools/jury/capture.mjs --quick",
+    "jury:calibrate": "vite build && node tools/jury/mutate.mjs",
+    "e2e": "node e2e/run.mjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/overpass": "^6.0.1",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "react-router": "^8.5.5"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.1.1",
+    "axe-core": "^4.13.0",
+    "playwright": "^1.63.0",
+    "pngjs": "^7.0.0",
+    "vite": "^8.3.1"
+  },
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  }
+}

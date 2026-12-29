@@ -1,6 +1,7 @@
 package carrental.repository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -16,6 +17,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
@@ -64,18 +66,18 @@ class DatabaseIT {
 
     @Test
     void rentalsSurviveARestart() {
-        Rental rental = service(database).rent("Asha", "5550001111", "C001", 3);
+        Rental rental = service(database).rent("Asha", "5550001111", "C001", null, 3);
         reopen();
-        assertEquals(rental, rentals(database).findActiveByCarId("C001").orElseThrow());
+        assertEquals(rental, rentals(database).findOpenByCarId("C001").get(0));
 
         Rental returned = service(database).returnCar("C001");
         reopen();
-        assertTrue(rentals(database).findActive().isEmpty());
+        assertTrue(rentals(database).findOpen().isEmpty());
         assertEquals(List.of(returned), rentals(database).findAll());
     }
 
     @Test
-    void databaseRejectsASecondActiveRentalForOneCar() {
+    void databaseRejectsOverlappingRentalsForOneCar() {
         Car car = cars(database).findById("C001").orElseThrow();
         Customer customer = new JdbcCustomerRepository(database.connection()).add("Asha", "5550001111");
         RentalRepository rentals = rentals(database);
@@ -84,15 +86,45 @@ class DatabaseIT {
         Rental first = rentals.add(car, customer, TODAY, TODAY.plusDays(1));
         DataAccessException e = assertThrows(DataAccessException.class,
                 () -> rentals.add(car, customer, TODAY, TODAY.plusDays(1)));
-        assertTrue(e.getMessage().contains("UNIQUE"), e.getMessage());
+        assertTrue(e.getMessage().contains("overlapping rental"), e.getMessage());
 
+        rentals.add(car, customer, TODAY.plusDays(1), TODAY.plusDays(2)); // starts the day the first is due
         rentals.update(first.returned(TODAY, new BigDecimal("0.00")));
         rentals.add(car, customer, TODAY, TODAY.plusDays(1));
     }
 
+    /** Rebuilds a version 1 file by undoing version 2, then checks that opening it upgrades it. */
+    @Test
+    void filesFromTheFirstReleaseAreUpgradedAndKeepTheirData() throws SQLException {
+        Rental rental = service(database).rent("Asha", "5550001111", "C001", null, 3);
+        try (Statement statement = database.connection().createStatement()) {
+            statement.executeUpdate("DROP TRIGGER no_overlapping_rentals");
+            statement.executeUpdate("ALTER TABLE rentals DROP COLUMN cancelled_on");
+            statement.executeUpdate(
+                    "CREATE UNIQUE INDEX one_active_rental_per_car ON rentals (car_id) WHERE returned_on IS NULL");
+            statement.executeUpdate("PRAGMA user_version = 1");
+        }
+        reopen();
+        assertEquals(List.of(rental), rentals(database).findAll());
+        service(database).rent("Ben", "5550002222", "C001", rental.dueDate(), 1);
+        assertThrows(DataAccessException.class, () -> rentals(database)
+                .add(rental.car(), rental.customer(), rental.startDate(), rental.dueDate()));
+    }
+
+    @Test
+    void cancelledBookingIsStoredAndFreesItsDates() {
+        LocalDate start = LocalDate.now(ZoneOffset.UTC).plusDays(5);
+        service(database).rent("Asha", "5550001111", "C001", start, 2);
+        Rental cancelled = service(database).cancel("C001", "5550001111", start);
+        reopen();
+        assertEquals(List.of(cancelled), rentals(database).findAll());
+        assertTrue(rentals(database).findOpen().isEmpty());
+        service(database).rent("Ben", "5550002222", "C001", start, 2); // the trigger ignores the cancelled one
+    }
+
     @Test
     void lateFeeIsStored() {
-        Rental rental = service(database).rent("Asha", "5550001111", "C001", 1);
+        Rental rental = service(database).rent("Asha", "5550001111", "C001", null, 1);
         rentals(database).update(rental.returned(rental.dueDate().plusDays(1), new BigDecimal("90.00")));
         reopen();
         assertEquals(new BigDecimal("90.00"), rentals(database).findAll().get(0).lateFee());
@@ -100,9 +132,9 @@ class DatabaseIT {
 
     @Test
     void removedCarIsHiddenButItsHistoryRemains() {
-        service(database).rent("Asha", "5550001111", "C001", 1);
+        service(database).rent("Asha", "5550001111", "C001", null, 1);
         Rental returned = service(database).returnCar("C001");
-        new CarService(cars(database), rentals(database), database).removeCar("C001");
+        new CarService(cars(database), rentals(database), database, Clock.systemUTC()).removeCar("C001");
         reopen();
         assertTrue(cars(database).findById("C001").isEmpty());
         assertEquals(2, cars(database).findAll().size());
@@ -122,13 +154,13 @@ class DatabaseIT {
         RentalService service = new RentalService(
                 cars(database), customers, failing, database, Clock.systemUTC());
 
-        assertThrows(IllegalStateException.class, () -> service.rent("Asha", "5550001111", "C001", 3));
+        assertThrows(IllegalStateException.class, () -> service.rent("Asha", "5550001111", "C001", null, 3));
         assertTrue(customers.findByPhone("5550001111").isEmpty());
     }
 
     @Test
     void failedReturnLeavesTheRentalActive() {
-        service(database).rent("Asha", "5550001111", "C001", 3);
+        service(database).rent("Asha", "5550001111", "C001", null, 3);
         RentalRepository failing = new JdbcRentalRepository(database.connection()) {
             @Override
             public void update(Rental rental) {
@@ -140,7 +172,7 @@ class DatabaseIT {
                 new JdbcCustomerRepository(database.connection()), failing, database, Clock.systemUTC());
 
         assertThrows(IllegalStateException.class, () -> service.returnCar("C001"));
-        assertTrue(rentals(database).findActiveByCarId("C001").isPresent());
+        assertFalse(rentals(database).findOpenByCarId("C001").isEmpty());
     }
 
     @Test
@@ -161,7 +193,7 @@ class DatabaseIT {
 
     private static boolean tryToRent(Database database, String phone) {
         try {
-            service(database).rent("Customer", phone, "C001", 1);
+            service(database).rent("Customer", phone, "C001", null, 1);
             return true;
         } catch (CarUnavailableException e) {
             return false;

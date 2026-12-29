@@ -1,6 +1,7 @@
 package carrental.service;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Locale;
 
 /** Input rules, kept in one place: the services enforce them and the UI uses them to ask again. */
@@ -8,7 +9,10 @@ public final class Validation {
     /** A sanity limit that catches typing mistakes such as 3000 instead of 30. */
     public static final int MAX_RENTAL_DAYS = 365;
 
+    public static final int MAX_DAYS_AHEAD = 365;
     public static final BigDecimal MAX_DAILY_PRICE = new BigDecimal("100000.00");
+
+    private static final int MAX_TEXT_LENGTH = 100;
 
     private Validation() {
     }
@@ -51,6 +55,18 @@ public final class Validation {
         return days;
     }
 
+    /** Null means today. */
+    public static LocalDate startDate(LocalDate startDate, LocalDate today) {
+        if (startDate == null) {
+            return today;
+        }
+        if (startDate.isBefore(today) || startDate.isAfter(today.plusDays(MAX_DAYS_AHEAD))) {
+            throw new InvalidInputException(
+                    "The pick-up date must be between today and " + MAX_DAYS_AHEAD + " days from now.");
+        }
+        return startDate;
+    }
+
     /** Car IDs are stored in upper case, which makes lookups ignore case. */
     public static String carId(String carId) {
         return notBlank("Car ID", carId).toUpperCase(Locale.ROOT);
@@ -59,6 +75,9 @@ public final class Validation {
     private static String notBlank(String field, String value) {
         if (value == null || value.isBlank()) {
             throw new InvalidInputException(field + " cannot be blank.");
+        }
+        if (value.trim().length() > MAX_TEXT_LENGTH) {
+            throw new InvalidInputException(field + " cannot be longer than " + MAX_TEXT_LENGTH + " characters.");
         }
         return value.trim();
     }

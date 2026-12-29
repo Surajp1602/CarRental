@@ -1,0 +1,83 @@
+{
+  "subject": "Overhill",
+  "axes": {
+    "layout": {
+      "value": "winding-road-with-laybys",
+      "from": "brand",
+      "detail": "One 120px road runs down the middle of the page and swings 28% of the width to each side in turn. Each free car stands in the space the bend leaves, so the grid is the road itself. On phones the road becomes a 72px strip at the left."
+    },
+    "hero": {
+      "value": "car-pulls-up-under-hills",
+      "from": "content",
+      "detail": "Headline and date bar sit in the sky at the left; layered hills fill the lower half; a car from the API, about 40% of the width, drives in from the left along a level road and stops."
+    },
+    "nav": {
+      "value": "plain-bar-one-filled-button",
+      "from": "ref:amie.so",
+      "detail": "The reference keeps one 56px bar: two text links near the mark and a single filled button at the far right. Ours is a 64px bar that stays at the top, with Cars and Return as text and Book filled."
+    },
+    "type": {
+      "value": "road-sign-gothic-heavy",
+      "from": "ref:units.gr",
+      "detail": "The reference sets every heading in one 850-weight face against small plain text. Ours uses Overpass, drawn from highway sign lettering, at 850 for headings up to 7.4vw and 400 at 18px for reading."
+    },
+    "color": {
+      "value": "one-day-from-morning-to-night",
+      "from": "ref:becaneparis.com",
+      "detail": "The reference darkens its background from #f6f6f6 to dark grey while you scroll. Ours moves from morning apricot through dry-grass fields and dusk mauve to a night blue, one step per section. Brick red is used only for buttons."
+    },
+    "rhythm": {
+      "value": "long-drive-then-short-stops",
+      "from": "ref:amie.so",
+      "detail": "The reference is one very long middle part between a short opening and a short end. Ours opens with one screen of landscape, gives every free car a stop about 560px tall, then closes with three short scenes: stones, signpost and night footer."
+    },
+    "motion": {
+      "value": "scroll-drives-the-car",
+      "from": "brand",
+      "detail": "Scrolling moves a small car along the road and turns it to follow each bend, using the same formula that draws the road. The first car rolls in once on load. With reduced motion both cars are simply parked."
+    },
+    "signature": {
+      "value": "road-past-every-free-car",
+      "from": "brand",
+      "detail": "The road is built from live data: one bend per car that is free for the chosen dates. Change the dates and the road gets longer or shorter."
+    },
+    "imagery": {
+      "value": "one-drawn-scene-per-section",
+      "from": "ref:destroytoday.com",
+      "detail": "The reference gives each full-width section its own illustrated object. Ours draws hills, two car shapes, trees, milestones and a signpost in flat SVG with one highlight and one shade each."
+    }
+  },
+  "sections": [
+    {
+      "name": "MorningHills",
+      "job": "Ask for dates and show the first free car",
+      "pattern": "full-screen landscape with a car on a level road",
+      "from": "content"
+    },
+    {
+      "name": "RoadStops",
+      "job": "Show every free car with its price and a booking button",
+      "pattern": "winding road with a car in each bend",
+      "from": "brand"
+    },
+    {
+      "name": "Milestones",
+      "job": "State the real rental rules",
+      "pattern": "row of standing stones on one ground line",
+      "from": "ref:becaneparis.com"
+    },
+    {
+      "name": "Signpost",
+      "job": "Send people to return a car or cancel",
+      "pattern": "one post with two pointing arms",
+      "from": "ref:destroytoday.com"
+    },
+    {
+      "name": "NightFooter",
+      "job": "Say what the project is, and that it is an unofficial concept",
+      "pattern": "night hills under two columns of text",
+      "from": "content"
+    }
+  ],
+  "notLike": "Earlier builds were a night-sky column, a framed seat map, a ruled ledger, and a first version of this site with key tags on loud colour blocks. This one is a continuous illustrated landscape whose road sets the layout."
+}
