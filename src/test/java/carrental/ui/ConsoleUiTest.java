@@ -17,9 +17,21 @@ import java.io.PrintStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class ConsoleUiTest {
+    private final InMemoryCarRepository cars = new InMemoryCarRepository();
+    private final InMemoryCustomerRepository customers = new InMemoryCustomerRepository();
+    private final InMemoryRentalRepository rentals = new InMemoryRentalRepository();
+    private final Car camry = new Car("C001", "Toyota", "Camry", new BigDecimal("60.00"));
+
+    @BeforeEach
+    void addCar() {
+        cars.add(camry);
+    }
 
     @Test
     void rentAndReturnACar() {
@@ -38,6 +50,14 @@ class ConsoleUiTest {
         assertTrue(output.contains("Please enter a whole number."), output);
         assertEquals(2, count(output, "Rental days must be between"), output);
         assertTrue(output.contains("Car rented successfully"), output);
+    }
+
+    @Test
+    void lateReturnShowsTheFee() {
+        LocalDate dueDate = LocalDate.now(ZoneOffset.UTC).minusDays(2);
+        rentals.add(camry, customers.add("Asha", "5550001111"), dueDate.minusDays(1), dueDate);
+        String output = run("2", "C001", "8");
+        assertTrue(output.contains("It was due on " + dueDate + ". Late fee: $180.00"), output);
     }
 
     @Test
@@ -91,12 +111,9 @@ class ConsoleUiTest {
         return text.split(part, -1).length - 1;
     }
 
-    private static String run(String... lines) {
-        InMemoryCarRepository cars = new InMemoryCarRepository();
-        cars.add(new Car("C001", "Toyota", "Camry", new BigDecimal("60.00")));
-        InMemoryRentalRepository rentals = new InMemoryRentalRepository();
+    private String run(String... lines) {
         RentalService rentalService = new RentalService(
-                cars, new InMemoryCustomerRepository(), rentals, new NoOpTransactionRunner(), Clock.systemUTC());
+                cars, customers, rentals, new NoOpTransactionRunner(), Clock.systemUTC());
 
         String input = lines.length == 0 ? "" : String.join("\n", lines) + "\n";
         ByteArrayOutputStream output = new ByteArrayOutputStream();
