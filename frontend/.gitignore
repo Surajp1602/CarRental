@@ -1,0 +1,6 @@
+node_modules/
+dist/
+# Captures made by the design tools; the reference sheets show other people's sites
+juried/inspiration/
+juried/references/
+juried/jury/*/

@@ -1,0 +1,107 @@
+{
+  "subject": {
+    "name": "Overhill",
+    "url": null,
+    "kind": "product",
+    "relationship": "concept"
+  },
+  "positioning": {
+    "oneLiner": "Car rental for a few days away",
+    "problem": "Finding out which cars are really free for your dates",
+    "audience": [
+      "People who need a car for a few days",
+      "Portfolio visitors reading the project"
+    ],
+    "differentiators": [
+      "Availability is live from the API",
+      "The full price is shown before booking"
+    ]
+  },
+  "offer": [
+    {
+      "name": "Rent a car",
+      "summary": "Choose dates, a car, give a name and phone number, see the price, confirm",
+      "url": "/book"
+    },
+    {
+      "name": "Return or cancel",
+      "summary": "With the car ID and phone number",
+      "url": "/return"
+    }
+  ],
+  "proof": [
+    {
+      "claim": "Book up to 365 days ahead, for 1 to 365 days",
+      "source": "src/main/java/carrental/service/Validation.java"
+    },
+    {
+      "claim": "Each late day costs 1.5 times the daily rate; early returns are not refunded",
+      "source": "src/main/java/carrental/service/RentalService.java"
+    },
+    {
+      "claim": "One rental can start the day another is due; two can never overlap",
+      "source": "src/main/java/carrental/model/Rental.java and repository/Database.java"
+    },
+    {
+      "claim": "A booking can be cancelled until the day before pick-up",
+      "source": "src/main/java/carrental/service/RentalService.java"
+    }
+  ],
+  "clients": [],
+  "voice": {
+    "phrases": [
+      "Where to this weekend?",
+      "Before you set off"
+    ],
+    "tone": "friendly, plain",
+    "avoid": [
+      "unlock",
+      "seamless",
+      "premium",
+      "journey"
+    ]
+  },
+  "brand": {
+    "colors": {
+      "primary": "#a93f29",
+      "ink": "#2b2430",
+      "paper": "#fff9ee",
+      "accent": "#a93f29"
+    },
+    "fonts": {
+      "display": "Overpass",
+      "text": "Overpass",
+      "source": "self-hosted"
+    },
+    "logo": {
+      "file": null,
+      "symbolCrop": null
+    }
+  },
+  "sections": [],
+  "embeds": [],
+  "faq": [],
+  "references": [
+    {
+      "url": "https://www.becaneparis.com/",
+      "source": "recent",
+      "borrow": "products standing in a line on open ground; background darkens with scroll"
+    },
+    {
+      "url": "https://amie.so/",
+      "source": "recent",
+      "borrow": "plain bar with one filled button"
+    },
+    {
+      "url": "https://units.gr/en/homepage/",
+      "source": "awwwards",
+      "borrow": "one 850-weight face against small text"
+    },
+    {
+      "url": "https://destroytoday.com/",
+      "source": "recent",
+      "borrow": "each full-width section has its own illustrated object"
+    }
+  ],
+  "mustKeepLinks": []
+}
