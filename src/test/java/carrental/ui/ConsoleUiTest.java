@@ -1,0 +1,84 @@
+package carrental.ui;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import carrental.model.Car;
+import carrental.repository.InMemoryCarRepository;
+import carrental.repository.InMemoryCustomerRepository;
+import carrental.repository.InMemoryRentalRepository;
+import carrental.service.CarService;
+import carrental.service.RentalService;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import org.junit.jupiter.api.Test;
+
+class ConsoleUiTest {
+
+    @Test
+    void rentAndReturnACar() {
+        String output = run("1", "Asha", "5550001111", "c001", "2", "Y", "2", "c001", "3");
+        assertTrue(output.contains("Total price: $120.00"), output);
+        assertTrue(output.contains("Car rented successfully to Asha (customer ID CUS1)."), output);
+        assertTrue(output.contains("Car returned successfully by Asha."), output);
+    }
+
+    @Test
+    void invalidAnswersAreAskedForAgain() {
+        String output = run("abc", "1", "   ", "Asha", "12", "5550001111", "C001", "two", "-5", "0", "2", "Y", "3");
+        assertTrue(output.contains("Invalid choice."), output);
+        assertTrue(output.contains("Name cannot be blank."), output);
+        assertTrue(output.contains("Enter a phone number"), output);
+        assertTrue(output.contains("Please enter a whole number."), output);
+        assertEquals(2, count(output, "Rental days must be between"), output);
+        assertTrue(output.contains("Car rented successfully"), output);
+    }
+
+    @Test
+    void endOfInputExitsCleanly() {
+        assertTrue(run().contains("Thank you"));
+        assertTrue(run("1", "Asha").contains("Thank you"));
+    }
+
+    @Test
+    void cancelledOrInvalidRentalDoesNotCreateCustomer() {
+        String output = run(
+                "1", "Ben", "5550002222", "NOPE", "2",
+                "1", "Ben", "5550002222", "C001", "2", "N",
+                "1", "Asha", "5550001111", "C001", "2", "Y", "3");
+        assertTrue(output.contains("There is no car with ID NOPE."), output);
+        assertTrue(output.contains("Rental canceled."), output);
+        assertTrue(output.contains("Asha (customer ID CUS1)"), output);
+    }
+
+    @Test
+    void failedReturnShowsAnErrorAndNoSuccessMessage() {
+        String output = run("2", "C001", "3");
+        assertTrue(output.contains("Car C001 is not rented."), output);
+        assertFalse(output.contains("successfully"), output);
+    }
+
+    private static int count(String text, String part) {
+        return text.split(part, -1).length - 1;
+    }
+
+    private static String run(String... lines) {
+        InMemoryCarRepository cars = new InMemoryCarRepository();
+        cars.add(new Car("C001", "Toyota", "Camry", new BigDecimal("60.00")));
+        InMemoryRentalRepository rentals = new InMemoryRentalRepository();
+        RentalService rentalService = new RentalService(
+                cars, new InMemoryCustomerRepository(), rentals, Clock.systemUTC());
+
+        String input = lines.length == 0 ? "" : String.join("\n", lines) + "\n";
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        new ConsoleUi(new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8)),
+                new PrintStream(output, true, StandardCharsets.UTF_8),
+                new CarService(cars, rentals), rentalService).run();
+        return output.toString(StandardCharsets.UTF_8);
+    }
+}
