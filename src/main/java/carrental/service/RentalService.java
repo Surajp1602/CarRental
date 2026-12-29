@@ -6,6 +6,7 @@ import carrental.model.Rental;
 import carrental.repository.CarRepository;
 import carrental.repository.CustomerRepository;
 import carrental.repository.RentalRepository;
+import carrental.repository.TransactionRunner;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -15,12 +16,15 @@ public class RentalService {
     private final CarRepository cars;
     private final CustomerRepository customers;
     private final RentalRepository rentals;
+    private final TransactionRunner transactions;
     private final Clock clock;
 
-    public RentalService(CarRepository cars, CustomerRepository customers, RentalRepository rentals, Clock clock) {
+    public RentalService(CarRepository cars, CustomerRepository customers, RentalRepository rentals,
+                         TransactionRunner transactions, Clock clock) {
         this.cars = cars;
         this.customers = customers;
         this.rentals = rentals;
+        this.transactions = transactions;
         this.clock = clock;
     }
 
@@ -39,19 +43,23 @@ public class RentalService {
         int validDays = Validation.days(days);
         LocalDate today = LocalDate.now(clock);
 
-        Car car = findAvailableCar(carId);
-        Customer customer = customers.findByPhone(validPhone)
-                .orElseGet(() -> customers.add(validName, validPhone));
-        return rentals.add(car, customer, today, today.plusDays(validDays));
+        return transactions.inTransaction(() -> {
+            Car car = findAvailableCar(carId);
+            Customer customer = customers.findByPhone(validPhone)
+                    .orElseGet(() -> customers.add(validName, validPhone));
+            return rentals.add(car, customer, today, today.plusDays(validDays));
+        });
     }
 
     public Rental returnCar(String carId) {
-        Car car = findCar(carId);
-        Rental rental = rentals.findActiveByCarId(car.id())
-                .orElseThrow(() -> new CarNotRentedException("Car " + car.id() + " is not rented."));
-        Rental returned = rental.returned(LocalDate.now(clock));
-        rentals.update(returned);
-        return returned;
+        return transactions.inTransaction(() -> {
+            Car car = findCar(carId);
+            Rental rental = rentals.findActiveByCarId(car.id())
+                    .orElseThrow(() -> new CarNotRentedException("Car " + car.id() + " is not rented."));
+            Rental returned = rental.returned(LocalDate.now(clock));
+            rentals.update(returned);
+            return returned;
+        });
     }
 
     private Car findCar(String carId) {

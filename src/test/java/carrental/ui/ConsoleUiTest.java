@@ -8,6 +8,7 @@ import carrental.model.Car;
 import carrental.repository.InMemoryCarRepository;
 import carrental.repository.InMemoryCustomerRepository;
 import carrental.repository.InMemoryRentalRepository;
+import carrental.repository.NoOpTransactionRunner;
 import carrental.service.CarService;
 import carrental.service.RentalService;
 import java.io.ByteArrayInputStream;
@@ -72,7 +73,7 @@ class ConsoleUiTest {
         cars.add(new Car("C001", "Toyota", "Camry", new BigDecimal("60.00")));
         InMemoryRentalRepository rentals = new InMemoryRentalRepository();
         RentalService rentalService = new RentalService(
-                cars, new InMemoryCustomerRepository(), rentals, Clock.systemUTC());
+                cars, new InMemoryCustomerRepository(), rentals, new NoOpTransactionRunner(), Clock.systemUTC());
 
         String input = lines.length == 0 ? "" : String.join("\n", lines) + "\n";
         ByteArrayOutputStream output = new ByteArrayOutputStream();

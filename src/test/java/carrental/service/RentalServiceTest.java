@@ -10,6 +10,7 @@ import carrental.model.Rental;
 import carrental.repository.InMemoryCarRepository;
 import carrental.repository.InMemoryCustomerRepository;
 import carrental.repository.InMemoryRentalRepository;
+import carrental.repository.NoOpTransactionRunner;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -107,6 +108,6 @@ class RentalServiceTest {
 
     private RentalService serviceOn(LocalDate date) {
         Clock clock = Clock.fixed(date.atStartOfDay(ZoneOffset.UTC).toInstant(), ZoneOffset.UTC);
-        return new RentalService(cars, customers, rentals, clock);
+        return new RentalService(cars, customers, rentals, new NoOpTransactionRunner(), clock);
     }
 }
