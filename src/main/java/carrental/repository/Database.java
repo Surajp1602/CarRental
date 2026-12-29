@@ -4,12 +4,13 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.List;
 import java.util.function.Supplier;
 import org.sqlite.SQLiteConfig;
 
-/** Owns the single SQLite connection: creates the tables on first run and runs transactions. */
+/** Owns one SQLite connection, used by one thread at a time: sets up the tables and runs transactions. */
 public class Database implements TransactionRunner, AutoCloseable {
-    private static final String[] SCHEMA = {
+    private static final String[] VERSION_1 = {
         """
         CREATE TABLE cars (
             id               TEXT PRIMARY KEY,
@@ -44,6 +45,25 @@ public class Database implements TransactionRunner, AutoCloseable {
             ('C003', 'Mahindra', 'Thar', 15000)"""
     };
 
+    /** Advance bookings and cancellation: a car may have several open rentals, as long as their dates do not overlap. */
+    private static final String[] VERSION_2 = {
+        "DROP INDEX one_active_rental_per_car",
+        "ALTER TABLE rentals ADD COLUMN cancelled_on TEXT",
+        """
+        CREATE TRIGGER no_overlapping_rentals BEFORE INSERT ON rentals
+        WHEN EXISTS (
+            SELECT 1 FROM rentals
+            WHERE car_id = NEW.car_id AND returned_on IS NULL AND cancelled_on IS NULL
+              AND start_date < NEW.due_date AND NEW.start_date < due_date
+        )
+        BEGIN
+            SELECT RAISE(ABORT, 'overlapping rental for this car');
+        END"""
+    };
+
+    /** Each entry upgrades a file by one version. Add new entries; never change a released one. */
+    private static final List<String[]> UPGRADES = List.of(VERSION_1, VERSION_2);
+
     private final Connection connection;
 
     public Database(String file) {
@@ -58,7 +78,7 @@ public class Database implements TransactionRunner, AutoCloseable {
             throw new DataAccessException(e);
         }
         try {
-            createTablesOnFirstRun();
+            upgrade();
         } catch (RuntimeException e) {
             close();
             throw e;
@@ -99,24 +119,38 @@ public class Database implements TransactionRunner, AutoCloseable {
         }
     }
 
-    /** user_version is a number SQLite keeps in the file; it is 0 until we set it. */
-    private void createTablesOnFirstRun() {
+    /** Creates the tables on first run, and brings files from older releases up to date. */
+    private void upgrade() {
+        if (schemaVersion() == UPGRADES.size()) {
+            return; // the usual case, checked first because it needs no write lock
+        }
         inTransaction(() -> {
+            // Read again: another connection may have just done the upgrade.
+            int version = schemaVersion();
+            if (version > UPGRADES.size()) {
+                throw new DataAccessException("This file was made by a newer version of the program.");
+            }
             try (Statement statement = connection.createStatement()) {
-                int version;
-                try (ResultSet row = statement.executeQuery("PRAGMA user_version")) {
-                    version = row.getInt(1);
-                }
-                if (version == 0) {
-                    for (String sql : SCHEMA) {
+                for (String[] steps : UPGRADES.subList(version, UPGRADES.size())) {
+                    for (String sql : steps) {
                         statement.executeUpdate(sql);
                     }
-                    statement.executeUpdate("PRAGMA user_version = 1");
                 }
-                return null;
+                statement.executeUpdate("PRAGMA user_version = " + UPGRADES.size());
             } catch (SQLException e) {
                 throw new DataAccessException(e);
             }
+            return null;
         });
+    }
+
+    /** user_version is a number SQLite keeps in the file; it is 0 until we set it. */
+    private int schemaVersion() {
+        try (Statement statement = connection.createStatement();
+             ResultSet row = statement.executeQuery("PRAGMA user_version")) {
+            return row.getInt(1);
+        } catch (SQLException e) {
+            throw new DataAccessException(e);
+        }
     }
 }

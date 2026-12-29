@@ -5,15 +5,15 @@ import carrental.model.Customer;
 import carrental.model.Rental;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
-import java.util.Optional;
 
 public class InMemoryRentalRepository implements RentalRepository {
     private final List<Rental> rentals = new ArrayList<>();
 
     @Override
     public Rental add(Car car, Customer customer, LocalDate startDate, LocalDate dueDate) {
-        Rental rental = new Rental(rentals.size() + 1, car, customer, car.dailyRate(), startDate, dueDate, null, null);
+        Rental rental = new Rental(rentals.size() + 1, car, customer, car.dailyRate(), startDate, dueDate, null, null, null);
         rentals.add(rental);
         return rental;
     }
@@ -29,12 +29,13 @@ public class InMemoryRentalRepository implements RentalRepository {
     }
 
     @Override
-    public List<Rental> findActive() {
-        return rentals.stream().filter(Rental::isActive).toList();
+    public List<Rental> findOpen() {
+        return rentals.stream().filter(Rental::isOpen).toList();
     }
 
     @Override
-    public Optional<Rental> findActiveByCarId(String carId) {
-        return findActive().stream().filter(r -> r.car().id().equals(carId)).findFirst();
+    public List<Rental> findOpenByCarId(String carId) {
+        return findOpen().stream().filter(r -> r.car().id().equals(carId))
+                .sorted(Comparator.comparing(Rental::startDate)).toList();
     }
 }

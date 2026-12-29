@@ -12,6 +12,8 @@ import java.io.InputStream;
 import java.io.PrintStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Scanner;
@@ -48,7 +50,8 @@ public class ConsoleUi {
                 out.println("5. Add a car");
                 out.println("6. Remove a car");
                 out.println("7. Rental history");
-                out.println("8. Exit");
+                out.println("8. Cancel a booking");
+                out.println("9. Exit");
                 String choice = ask("Enter your choice: ");
                 try {
                     switch (choice) {
@@ -59,7 +62,8 @@ public class ConsoleUi {
                         case "5" -> addCar();
                         case "6" -> removeCar();
                         case "7" -> showHistory();
-                        case "8" -> running = false;
+                        case "8" -> cancelBooking();
+                        case "9" -> running = false;
                         default -> out.println("Invalid choice. Please enter a number from the menu.");
                     }
                 } catch (RentalException e) {
@@ -73,21 +77,23 @@ public class ConsoleUi {
     }
 
     private void rentCar() {
-        List<Car> available = carService.availableCars();
-        if (available.isEmpty()) {
-            out.println("No cars are available.");
-            return;
-        }
         String name = askUntilValid("Enter your name: ", Validation::name);
         String phone = askUntilValid("Enter your phone number: ", Validation::phone);
+        LocalDate startDate = askForStartDate();
+        int days = askForDays();
+        List<Car> available = carService.searchAvailable(null, null, startDate, days);
+        if (available.isEmpty()) {
+            out.println("No cars are available for those dates.");
+            return;
+        }
         out.println("Available cars:");
         available.forEach(car -> out.println(describe(car)));
         String carId = askUntilValid("Enter the car ID you want to rent: ", Validation::carId);
-        int days = askUntilValid("Enter the number of days: ", text -> Validation.days(parseInt(text)));
 
-        Quote quote = rentalService.quote(carId, days);
+        Quote quote = rentalService.quote(carId, startDate, days);
         out.println("Car: " + quote.car().brand() + " " + quote.car().model());
         out.println("Rental days: " + quote.days());
+        out.println("Pick-up date: " + quote.startDate());
         out.println("Due date: " + quote.dueDate());
         out.println("Total price: " + money(quote.totalPrice()));
         if (!ask("Confirm rental (Y/N): ").equalsIgnoreCase("Y")) {
@@ -95,7 +101,7 @@ public class ConsoleUi {
             return;
         }
 
-        Rental rental = rentalService.rent(name, phone, carId, days);
+        Rental rental = rentalService.rent(name, phone, carId, startDate, days);
         out.println("Car rented successfully to " + rental.customer().name()
                 + " (customer ID " + rental.customer().code() + ").");
     }
@@ -108,12 +114,36 @@ public class ConsoleUi {
         }
     }
 
+    private void cancelBooking() {
+        String carId = askUntilValid("Enter the car ID of the booking: ", Validation::carId);
+        String phone = askUntilValid("Enter the customer's phone number: ", Validation::phone);
+        LocalDate startDate = askUntilValid("Enter the pick-up date of the booking: ", ConsoleUi::parseDate);
+        Rental booking = rentalService.cancel(carId, phone, startDate);
+        out.println("Booking #" + booking.id() + " for " + booking.customer().name() + " was cancelled.");
+    }
+
+    private static String status(Rental rental) {
+        if (rental.cancelledOn() != null) {
+            return "cancelled " + rental.cancelledOn();
+        }
+        if (rental.returnedOn() != null) {
+            return "returned " + rental.returnedOn() + ", late fee " + money(rental.lateFee());
+        }
+        return rental.hasStartedBy(LocalDate.now()) ? "not returned" : "booked";
+    }
+
     private void searchCars() {
         String type = ask("Search by (B)rand or maximum (P)rice: ").toUpperCase(Locale.ROOT);
         List<Car> found;
         switch (type) {
-            case "B" -> found = carService.searchAvailableByBrand(askUntilValid("Brand: ", Validation::brand));
-            case "P" -> found = carService.searchAvailableByMaxPrice(askForPrice("Maximum daily price: "));
+            case "B" -> {
+                String brand = askUntilValid("Brand: ", Validation::brand);
+                found = carService.searchAvailable(brand, null, askForStartDate(), askForDays());
+            }
+            case "P" -> {
+                BigDecimal price = askForPrice("Maximum daily price: ");
+                found = carService.searchAvailable(null, price, askForStartDate(), askForDays());
+            }
             default -> throw new InvalidInputException("Please enter B or P.");
         }
         if (found.isEmpty()) {
@@ -124,7 +154,7 @@ public class ConsoleUi {
 
     private void listCars() {
         List<Car> cars = carService.allCars();
-        List<Car> available = carService.availableCars();
+        List<Car> available = carService.availableToday();
         if (cars.isEmpty()) {
             out.println("There are no cars.");
         }
@@ -152,14 +182,21 @@ public class ConsoleUi {
             out.println("There are no rentals yet.");
         }
         for (Rental rental : history) {
-            String status = rental.isActive()
-                    ? "not returned"
-                    : "returned " + rental.returnedOn() + ", late fee " + money(rental.lateFee());
             out.println("#" + rental.id() + " " + rental.car().id() + " " + rental.car().brand() + " "
                     + rental.car().model() + " - " + rental.customer().name() + " (" + rental.customer().code() + ") - "
                     + rental.startDate() + " to " + rental.dueDate() + " - " + money(rental.basePrice())
-                    + " - " + status);
+                    + " - " + status(rental));
         }
+    }
+
+    /** An empty answer gives null, which the services treat as today. */
+    private LocalDate askForStartDate() {
+        return askUntilValid("Pick-up date, for example 2027-01-31 (empty for today): ",
+                text -> text.isEmpty() ? null : Validation.startDate(parseDate(text), LocalDate.now()));
+    }
+
+    private int askForDays() {
+        return askUntilValid("Enter the number of days: ", text -> Validation.days(parseInt(text)));
     }
 
     private static String describe(Car car) {
@@ -194,6 +231,14 @@ public class ConsoleUi {
             return Integer.parseInt(text);
         } catch (NumberFormatException e) {
             throw new InvalidInputException("Please enter a whole number.");
+        }
+    }
+
+    private static LocalDate parseDate(String text) {
+        try {
+            return LocalDate.parse(text);
+        } catch (DateTimeParseException e) {
+            throw new InvalidInputException("Please enter a date like 2027-01-31.");
         }
     }
 
